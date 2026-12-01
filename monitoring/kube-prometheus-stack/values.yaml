@@ -1,0 +1,153 @@
+defaultRules:
+  create: true
+  disabled:
+    Watchdog: true
+    InfoInhibitor: true
+    NodeClockNotSynchronising: true
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+
+
+
+# K3s-specific configuration
+kubeControllerManager:
+  enabled: false
+
+kubeScheduler:
+  enabled: false
+
+kubeEtcd:
+  enabled: false
+
+kubeProxy:
+  enabled: false
+
+grafana:
+  enabled: true
+  adminUser: admin
+
+  service:
+    type: NodePort
+    nodePort: 30030
+
+  persistence:
+    enabled: true
+    type: pvc
+    storageClassName: local-path
+    size: 1Gi
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      access: proxy
+      url: http://loki-gateway.monitoring.svc.cluster.local
+      editable: false
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090
+
+  prometheusSpec:
+    retention: 24h
+    retentionSize: 4GB
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 1536Mi
+
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 5Gi
+
+  additionalServiceMonitors:
+    - name: orders-gateway
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: app
+      namespaceSelector:
+        matchNames:
+          - dev
+          - staging
+          - prod
+      endpoints:
+        - port: http
+          path: /metrics
+          interval: 15s
+
+alertmanager:
+  enabled: true
+
+  service:
+    type: NodePort
+    nodePort: 30093
+
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 1Gi
+
+  config:
+    global:
+      resolve_timeout: 5m
+
+    route:
+      receiver: local-webhook
+      group_by:
+        - alertname
+        - namespace
+      group_wait: 10s
+      group_interval: 30s
+      repeat_interval: 1h
+      routes: []
+
+    receivers:
+      - name: local-webhook
+        webhook_configs:
+          - url: http://alert-webhook.monitoring.svc.cluster.local:8080/alerts
+            send_resolved: true
+
+nodeExporter:
+  enabled: true
+
+kubeStateMetrics:
+  enabled: true

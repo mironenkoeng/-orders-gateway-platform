@@ -1,0 +1,128 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: orders-gateway-slo
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: orders-gateway.recording
+      interval: 15s
+      rules:
+        {{- range $window := list "5m" "30m" "1h" "6h" }}
+
+        - record: orders_gateway:availability_bad:ratio_rate{{ $window }}
+          expr: |
+            (
+              sum(rate(http_requests_total{
+                namespace="prod",
+                route=~"/work|/echo|/version",
+                status=~"5.."
+              }[{{ $window }}]))
+              or
+              0 * sum(rate(http_requests_total{
+                namespace="prod",
+                route=~"/work|/echo|/version"
+              }[{{ $window }}]))
+            )
+            /
+            sum(rate(http_requests_total{
+              namespace="prod",
+              route=~"/work|/echo|/version"
+            }[{{ $window }}]))
+
+        - record: orders_gateway:latency_bad:ratio_rate{{ $window }}
+          expr: |
+            1 -
+            (
+              sum(rate(http_request_duration_seconds_bucket{
+                namespace="prod",
+                route=~"/work|/echo|/version",
+                le="0.25"
+              }[{{ $window }}]))
+              /
+              sum(rate(http_request_duration_seconds_count{
+                namespace="prod",
+                route=~"/work|/echo|/version"
+              }[{{ $window }}]))
+            )
+
+        {{- end }}
+
+    - name: orders-gateway.alerts
+      rules:
+        - alert: OrdersGatewayAvailabilityFastBurn
+          expr: |
+            orders_gateway:availability_bad:ratio_rate5m > 0.0144
+            and
+            orders_gateway:availability_bad:ratio_rate1h > 0.0144
+          for: 1m
+          labels:
+            severity: critical
+            service: orders-gateway
+            namespace: prod
+          annotations:
+            summary: "Availability error budget is burning rapidly"
+            description: "HTTP 5xx ratio exceeds 1.44% in both windows."
+            runbook_url: "README.md#availability-alert"
+
+        - alert: OrdersGatewayAvailabilitySlowBurn
+          expr: |
+            orders_gateway:availability_bad:ratio_rate30m > 0.006
+            and
+            orders_gateway:availability_bad:ratio_rate6h > 0.006
+          for: 2m
+          labels:
+            severity: warning
+            service: orders-gateway
+            namespace: prod
+          annotations:
+            summary: "Sustained availability degradation"
+            description: "HTTP 5xx ratio exceeds 0.6% in both windows."
+            runbook_url: "README.md#availability-alert"
+
+        - alert: OrdersGatewayLatencyFastBurn
+          expr: |
+            orders_gateway:latency_bad:ratio_rate5m > 0.144
+            and
+            orders_gateway:latency_bad:ratio_rate1h > 0.144
+          for: 1m
+          labels:
+            severity: critical
+            service: orders-gateway
+            namespace: prod
+          annotations:
+            summary: "Latency error budget is burning rapidly"
+            description: "More than 14.4% of requests exceed 250ms."
+            runbook_url: "README.md#latency-alert"
+
+        - alert: OrdersGatewayLatencySlowBurn
+          expr: |
+            orders_gateway:latency_bad:ratio_rate30m > 0.06
+            and
+            orders_gateway:latency_bad:ratio_rate6h > 0.06
+          for: 2m
+          labels:
+            severity: warning
+            service: orders-gateway
+            namespace: prod
+          annotations:
+            summary: "Sustained application latency degradation"
+            description: "More than 6% of requests exceed 250ms."
+            runbook_url: "README.md#latency-alert"
+
+        - alert: OrdersGatewayUnavailable
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="prod",
+              deployment="app"
+            } == 0
+          for: 1m
+          labels:
+            severity: critical
+            service: orders-gateway
+            namespace: prod
+          annotations:
+            summary: "No available production replicas"
+            description: "Orders Gateway has zero available replicas."
+            runbook_url: "README.md#availability-alert"

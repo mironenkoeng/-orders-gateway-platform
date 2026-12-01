@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orders-gateway-dashboard
+  labels:
+    grafana_dashboard: "1"
+data:
+  orders-gateway.json: |
+    {{- .Files.Get "orders-gateway.json" | nindent 4 }}

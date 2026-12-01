@@ -1,0 +1,48 @@
+services:
+  bootstrap:
+    build:
+      context: ./bootstrap
+    restart: unless-stopped
+    stop_grace_period: 90s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./:/workspace
+    working_dir: /workspace
+    networks:
+      - platform
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - test -f /tmp/bootstrap-complete && kubectl get --raw='/readyz' >/dev/null
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 12m
+
+  ready:
+    build:
+      context: ./bootstrap
+    entrypoint: ["tail", "-f", "/dev/null"]
+    restart: unless-stopped
+    depends_on:
+      bootstrap:
+        condition: service_healthy
+    volumes:
+      - ./:/workspace:ro
+    working_dir: /workspace
+    networks:
+      - platform
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - /workspace/bootstrap/healthcheck.sh
+      interval: 15s
+      timeout: 40s
+      retries: 5
+      start_period: 60s
+
+networks:
+  platform:
+    name: orders-platform-net
+    driver: bridge

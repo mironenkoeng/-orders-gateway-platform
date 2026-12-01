@@ -1,0 +1,43 @@
+replicaCount: 1
+
+image:
+  repository: orders-gateway
+  tag: v1.0.0
+  pullPolicy: IfNotPresent
+
+service:
+  port: 8080
+
+config:
+  startupDelayMs: "3000"
+  faultErrorRate: "0"
+  faultLatencyMs: "0"
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: false
+  maxUnavailable: 1
+
+ingress:
+  enabled: false
+  className: traefik
+  paths:
+    - /healthz
+    - /readyz
+    - /version
+    - /metrics
+    - /work
+    - /echo

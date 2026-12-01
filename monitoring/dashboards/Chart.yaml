@@ -1,0 +1,5 @@
+apiVersion: v2
+name: orders-gateway-dashboards
+description: Application observability dashboards
+type: application
+version: 0.1.0
